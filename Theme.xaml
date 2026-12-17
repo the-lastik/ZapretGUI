@@ -353,6 +353,101 @@
     </Setter>
 </Style>
 
+<Style x:Key="DarkExpander" TargetType="Expander">
+    <Setter Property="Foreground" Value="{StaticResource TextDim}"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="Expander">
+                <StackPanel>
+                    <ToggleButton x:Name="Hdr" Cursor="Hand" Focusable="False"
+                                  IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border Background="Transparent" Padding="0,6">
+                                    <DockPanel>
+                                        <Path x:Name="Ar" DockPanel.Dock="Right" Data="M0,0 L6,6 L0,12"
+                                              Stroke="{StaticResource TextDim}" StrokeThickness="2"
+                                              VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                                        <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Ar" Property="RenderTransform">
+                                            <Setter.Value><RotateTransform Angle="90"/></Setter.Value>
+                                        </Setter>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                        <TextBlock Text="{TemplateBinding Header}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource TextDim}"/>
+                    </ToggleButton>
+                    <ContentPresenter x:Name="Body" Visibility="Collapsed" Margin="0,8,0,0"/>
+                </StackPanel>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+
+<Style x:Key="DarkTreeItem" TargetType="TreeViewItem">
+    <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+    <Setter Property="IsExpanded" Value="True"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="TreeViewItem">
+                <StackPanel>
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="6,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <ToggleButton x:Name="Exp" Width="14" Height="14" Focusable="False" Cursor="Hand" VerticalAlignment="Center"
+                                          IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent">
+                                            <Path x:Name="Ar" Data="M0,0 L5,5 L0,10" Stroke="{StaticResource TextDim}" StrokeThickness="1.6"
+                                                  RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Ar" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </Grid>
+                    </Border>
+                    <ItemsPresenter x:Name="Items" Margin="18,0,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Items" Property="Visibility" Value="Visible"/></Trigger>
+                    <Trigger Property="HasItems" Value="False"><Setter TargetName="Exp" Property="Visibility" Value="Collapsed"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHover}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+<Style x:Key="DarkTree" TargetType="TreeView">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+    <Setter Property="ItemContainerStyle" Value="{StaticResource DarkTreeItem}"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="TreeView">
+                <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsPresenter/>
+                </ScrollViewer>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+
 <!-- Конвертер для звёздочки -->
 <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 </ResourceDictionary>

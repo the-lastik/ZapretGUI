@@ -1,14 +1,13 @@
 ﻿<Window x:Class="ZapretGUI.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Zapret GUI" Width="1240" Height="720"
+        Title="Zapret GUI" Width="1240" Height="760"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen">
     <Border x:Name="Root" Background="{StaticResource Bg}" CornerRadius="16" BorderBrush="{StaticResource Accent}" BorderThickness="1.5">
         <Border.RenderTransform><TranslateTransform x:Name="RootShift" Y="14"/></Border.RenderTransform>
         <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-
+            <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Grid Background="Transparent" MouseLeftButtonDown="TitleBar_Drag">
                 <TextBlock Text="⚡ Zapret GUI" Foreground="{StaticResource TextDim}" Margin="18,0" VerticalAlignment="Center" FontSize="13"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,8,0">
@@ -20,7 +19,7 @@
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="340"/><ColumnDefinition Width="1"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Style="{StaticResource OverlayScroll}">
+                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="28,12,24,20">
                         <StackPanel Orientation="Horizontal">
                             <Grid Width="72" Height="72">
@@ -46,7 +45,6 @@
                             <StackPanel VerticalAlignment="Center" Margin="16,0,0,0" MaxWidth="180">
                                 <TextBlock x:Name="StatusTitle" Text="Zapret остановлен" FontSize="20" FontWeight="Bold" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="StatusSub" Text="нажмите кнопку питания" FontSize="12" Foreground="{StaticResource TextDim}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="SessionNote" Visibility="Collapsed" FontSize="12" Foreground="#93C5FD" Margin="0,4,0,0"/>
                             </StackPanel>
                         </StackPanel>
 
@@ -55,8 +53,6 @@
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="★" Foreground="#FBBF24" FontWeight="Bold" Margin="0,0,6,0"
-                                                   Visibility="{Binding IsBest, Converter={StaticResource BoolToVis}}"/>
                                         <TextBlock Text="{Binding Name}"/>
                                         <TextBlock Text="{Binding PingText}" Foreground="{Binding PingBrush}" Margin="8,0,0,0" FontWeight="SemiBold"/>
                                     </StackPanel>
@@ -64,21 +60,24 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                         <TextBlock x:Name="AutoPickNote" Visibility="Collapsed" FontSize="11" Foreground="#34D399" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                        <CheckBox x:Name="ServiceAutoStartBox" Style="{StaticResource DarkCheck}" Margin="0,10,0,0" Click="ServiceAutoStart_Click">
+                            <TextBlock Text="Автозапуск стратегии при старте Windows (служба)" TextWrapping="Wrap" MaxWidth="230"/>
+                        </CheckBox>
                         <TextBlock Text="Доступность серверов" FontSize="11" Foreground="{StaticResource TextDim}" Margin="0,12,0,6"/>
-                        <StackPanel x:Name="AvailabilityPanel"/>
+                        <TreeView x:Name="AvailabilityTree" Style="{StaticResource DarkTree}"/>
 
-                        <ToggleButton x:Name="SettingsToggle" Style="{StaticResource AccordionHeader}" Content="Настройки"
-                                      Checked="SettingsToggle_Changed" Unchecked="SettingsToggle_Changed" Margin="0,20,0,0"/>
-                        <StackPanel x:Name="SettingsBody" Visibility="Collapsed" Margin="0,4,0,0">
-                            <TextBlock Text="Game Filter" FontSize="11" Foreground="{StaticResource TextDim}" Margin="0,0,0,4"/>
-                            <ComboBox x:Name="GameBox" Style="{StaticResource DarkCombo}" SelectionChanged="Game_Changed"/>
-                            <TextBlock Text="YouTube WS" FontSize="11" Foreground="{StaticResource TextDim}" Margin="0,10,0,4"/>
-                            <ComboBox x:Name="WsBox" Style="{StaticResource DarkCombo}" SelectionChanged="Ws_Changed"/>
-                            <TextBlock Text="IPSet" FontSize="11" Foreground="{StaticResource TextDim}" Margin="0,10,0,4"/>
-                            <ComboBox x:Name="IpsetBox" Style="{StaticResource DarkCombo}" SelectionChanged="Ipset_Changed"/>
-                        </StackPanel>
+                        <Expander Style="{StaticResource DarkExpander}" Header="Дополнительно" Margin="0,18,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Game Filter" FontSize="11" Foreground="{StaticResource TextDim}" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="GameBox" Style="{StaticResource DarkCombo}" SelectionChanged="Game_Changed"/>
+                                <TextBlock Text="YouTube WS" FontSize="11" Foreground="{StaticResource TextDim}" Margin="0,10,0,4"/>
+                                <ComboBox x:Name="WsBox" Style="{StaticResource DarkCombo}" SelectionChanged="Ws_Changed"/>
+                                <TextBlock Text="IPSet" FontSize="11" Foreground="{StaticResource TextDim}" Margin="0,10,0,4"/>
+                                <ComboBox x:Name="IpsetBox" Style="{StaticResource DarkCombo}" SelectionChanged="Ipset_Changed"/>
+                            </StackPanel>
+                        </Expander>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
                             <Button x:Name="TestRunBtn" Style="{StaticResource Ghost}" Content="🧪 Тест сети" Click="OpenTest_Click"/>
                             <Button Style="{StaticResource Ghost}" Content="📂 Списки" Margin="8,0,0,0" Click="Lists_Click"/>
                         </StackPanel>
@@ -87,6 +86,20 @@
                             <TextBlock x:Name="VersionNote" FontSize="11" Foreground="{StaticResource TextDim}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="190"/>
                             <Button x:Name="UpdateBtn" Style="{StaticResource AccentBtn}" Content="⬆ Обновить" Padding="10,4" Margin="8,0,0,0" Visibility="Collapsed" Click="Update_Click"/>
                         </StackPanel>
+
+                        <Expander Style="{StaticResource DarkExpander}" Header="Системные настройки" Margin="0,18,0,0">
+                            <StackPanel>
+                                <CheckBox x:Name="TrayNotifyBox" Style="{StaticResource DarkCheck}" Click="TrayNotify_Click">
+                                    <TextBlock Text="Уведомление при сворачивании в трей" TextWrapping="Wrap" MaxWidth="230"/>
+                                </CheckBox>
+                                <CheckBox x:Name="AppAutoStartBox" Style="{StaticResource DarkCheck}" Margin="0,10,0,0" Click="AppAutoStart_Click">
+                                    <TextBlock Text="Запускать приложение при старте Windows" TextWrapping="Wrap" MaxWidth="230"/>
+                                </CheckBox>
+                                <Button Style="{StaticResource Ghost}" Margin="0,12,0,0" Content="📁 Сменить папку Zapret" Click="ChangePath_Click"/>
+                            </StackPanel>
+                        </Expander>
+
+                        <Button Style="{StaticResource Ghost}" Margin="0,18,0,0" Content="📚 База знаний" Click="Knowledge_Click"/>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -94,15 +107,13 @@
 
                 <Grid Grid.Column="2" Margin="22,12,20,20">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-
-                    <Border x:Name="RestartBanner" Grid.Row="0" Visibility="Collapsed" Opacity="0" Background="#332A12" BorderBrush="#B45309" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,10">
+                    <Border x:Name="RestartBanner" Visibility="Collapsed" Opacity="0" Background="#332A12" BorderBrush="#B45309" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,10">
                         <Border.RenderTransform><TranslateTransform x:Name="BannerShift" Y="-8"/></Border.RenderTransform>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="🔄 Перезапустить" Click="Restart_Click"/>
                             <TextBlock Text="⚠ Настройки изменены — требуется перезапуск стратегии" Foreground="#FBBF24" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
                         </DockPanel>
                     </Border>
-
                     <Grid x:Name="ConsoleArea" Grid.Row="1" SizeChanged="ConsoleArea_SizeChanged">
                         <Grid.RowDefinitions>
                             <RowDefinition x:Name="MainRow" Height="*"/>
@@ -121,6 +132,7 @@
                                     </Grid>
                                     <TextBlock Text="🧪 Тестирование сети" FontWeight="Bold" Foreground="#93C5FD" VerticalAlignment="Center"/>
                                 </StackPanel>
+                                <Button Style="{StaticResource CloseBtn}" Content="✕" HorizontalAlignment="Right" VerticalAlignment="Top" Click="TestClose_Click"/>
                             </Grid>
                             <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -141,7 +153,9 @@
                 </Grid>
             </Grid>
 
-            <Grid x:Name="WelcomeOverlay" Grid.RowSpan="2" Background="{StaticResource Bg}" Panel.ZIndex="10">
+            <TextBlock Grid.Row="2" Text="ZapretGUI v.0.1.1226" FontSize="11" Foreground="{StaticResource TextDim}" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+
+            <Grid x:Name="WelcomeOverlay" Grid.RowSpan="3" Background="{StaticResource Bg}" Panel.ZIndex="10">
                 <Button Style="{StaticResource CloseBtn}" Content="✕" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,12,0" Click="OverlayExit_Click"/>
                 <StackPanel Width="560" VerticalAlignment="Center">
                     <TextBlock Text="⚡" FontSize="48" HorizontalAlignment="Center"/>
@@ -163,7 +177,7 @@
                 </StackPanel>
             </Grid>
 
-            <Grid x:Name="ListsOverlay" Grid.RowSpan="2" Background="{StaticResource Bg}" Panel.ZIndex="10" Visibility="Collapsed">
+            <Grid x:Name="ListsOverlay" Grid.RowSpan="3" Background="{StaticResource Bg}" Panel.ZIndex="10" Visibility="Collapsed">
                 <Grid Margin="28,20">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <Grid>
@@ -172,7 +186,7 @@
                     </Grid>
                     <Grid Grid.Row="1" Margin="0,16,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Style="{StaticResource OverlayScroll}"><StackPanel x:Name="FilesPanel"/></ScrollViewer>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="FilesPanel"/></ScrollViewer>
                         <Grid Grid.Column="1" Margin="16,0,0,0">
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                             <TextBlock x:Name="ListFileName" Foreground="{StaticResource TextDim}" Margin="0,0,0,8"/>
@@ -189,7 +203,26 @@
                 </Grid>
             </Grid>
 
-            <Grid x:Name="UpdateOverlay" Grid.RowSpan="2" Background="{StaticResource Bg}" Panel.ZIndex="11" Visibility="Collapsed">
+            <Grid x:Name="KnowledgeOverlay" Grid.RowSpan="3" Background="{StaticResource Bg}" Panel.ZIndex="10" Visibility="Collapsed">
+                <Grid Margin="28,20">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Grid>
+                        <TextBlock Text="📚 База знаний" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <Button Style="{StaticResource CloseBtn}" Content="✕" HorizontalAlignment="Right" Click="KnowledgeClose_Click"/>
+                    </Grid>
+                    <Grid Grid.Row="1" Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="KbPanel"/></ScrollViewer>
+                        <Border Grid.Column="1" Margin="16,0,0,0" Background="{StaticResource Panel}" CornerRadius="12" Padding="16">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <TextBlock x:Name="KbText" Foreground="#D1D5DB" FontSize="13" TextWrapping="Wrap" LineHeight="22"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <Grid x:Name="UpdateOverlay" Grid.RowSpan="3" Background="{StaticResource Bg}" Panel.ZIndex="11" Visibility="Collapsed">
                 <StackPanel Width="520" VerticalAlignment="Center">
                     <TextBlock Text="⬆" FontSize="44" HorizontalAlignment="Center"/>
                     <TextBlock x:Name="UpdateTitle" Text="Обновление" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,8,0,0"/>

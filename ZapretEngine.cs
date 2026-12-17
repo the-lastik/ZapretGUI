@@ -306,4 +306,19 @@ public void Start(string strategy)
         }
         catch { }
     }
+
+    static int RunCode(string exe, params string[] args)
+{
+    var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+    foreach (var a in args) psi.ArgumentList.Add(a);
+    using var p = Process.Start(psi)!;
+    p.WaitForExit(8000);
+    return p.ExitCode;
+}
+public bool AppAutoStartEnabled() => RunCode("schtasks", "/Query", "/TN", "ZapretGUI") == 0;
+public void SetAppAutoStart(bool on)
+{
+    if (on) Run("schtasks", "/Create", "/TN", "ZapretGUI", "/TR", $"\"{Environment.ProcessPath}\"", "/SC", "ONLOGON", "/RL", "HIGHEST", "/F");
+    else Run("schtasks", "/Delete", "/TN", "ZapretGUI", "/F");
+}
 }

@@ -7,9 +7,11 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using WinForms = System.Windows.Forms;
 using Drawing = System.Drawing;
+using Path = System.IO.Path;
 
 namespace ZapretGUI;
 
@@ -27,14 +29,24 @@ public partial class MainWindow : Window
     bool _answeredType, _answeredMode, _testDone;
     string? _currentList, _lastError;
     DateTime _testStart;
-    DateTime? _sessionStart;
 
     static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
     static readonly Brush BGreen = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
     static readonly Brush BYellow = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
     static readonly Brush BRed = new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
+    static readonly Brush BMain = new SolidColorBrush(Color.FromRgb(0xEA, 0xEA, 0xEA));
+    static readonly Brush BDim = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF));
 
-    sealed class Group { public int Worst; public double Sum; public int N; public List<TargetResult> Targets = new(); }
+    static readonly (string title, string body)[] Kb =
+    {
+        ("🎮 Game Filter", "Обход для игр и приложений, использующих UDP/TCP на портах выше 1023.\n\nРежимы:\n• disabled — выключено (рекомендуется, если игры не нужны);\n• all — обход и TCP, и UDP;\n• tcp / udp — только выбранный протокол.\n\nПосле изменения режима перезапустите стратегию. Если игра ломается — верните disabled и IPSet в none."),
+        ("📺 YouTube WS", "Дополнительный профиль для загрузки видео YouTube (googlevideo.com).\n\nРежимы:\n• disabled — без доп. профиля;\n• ws-disorder / ws-disorder2 — «перемешивание» пакетов;\n• ws-fake — подмена фейковыми пакетами.\n\nЕсли видео тормозит или не грузится — попробуйте другой режим и перезапустите стратегию."),
+        ("🌐 IPSet Filter", "Определяет, какие IP попадают под обход:\n• none — никакие IP не проверяются (безопасно);\n• loaded — IP проверяются по списку ipset-all.txt;\n• any — любой IP попадает под фильтр.\n\nРежим any может ломать обычные сайты — не используйте его постоянно. Для игр добавляйте нужные IP в ipset-all.txt."),
+        ("🧭 Стратегии", "Каждый general*.bat — отдельный способ обхода (ALT, FAKE, SIMPLE FAKE и т.д.). Работоспособность зависит от провайдера и времени.\n\nВстроенный тест прогоняет все стратегии и выбирает лучшую по доступности серверов и ping. Лучшая подсвечивается и может автозапускаться."),
+        ("🛡 WinDivert", "Драйвер перехвата трафика, необходимый для работы zapret. Антивирусы часто помечают его как RiskTool — добавьте папку zapret в исключения.\n\nКнопка «Полное выключение» останавливает winws и выгружает драйвер WinDivert."),
+        ("🚀 Служба и автозапуск", "Галочка «Автозапуск стратегии» ставит выбранную стратегию как службу Windows: она стартует при загрузке ПК от SYSTEM, до входа в систему и без запроса UAC.\n\nСнятие галочки удаляет службу (аналог service.bat → Remove Services)."),
+    };
+
     public MainWindow()
     {
         InitializeComponent();
@@ -51,34 +63,13 @@ public partial class MainWindow : Window
             StdPatternBtn.IsEnabled = true; DpiPatternBtn.IsEnabled = true; TestStopBtn.IsEnabled = false;
             ReloadResults(auto: true, hint: true);
             bool success = _testDone || (_results != null && _results.When >= _testStart.AddSeconds(-3));
-            if (success)
-            {
-                Say(_results?.Best is string b ? $"✅ Тест завершён · лучшая стратегия: {b}" : "✅ Тест завершён");
-                CloseTestPanel();
-                ApplyBestAndStart();
-            }
-            else
-            {
-                TestNow.Text = "⚠ Тест не завершён";
-                TestHint.Text = _lastError ?? "Возможно, не хватило прав или произошла ошибка";
-                UpdatePowerArea(); RefreshStatus();
-            }
+            if (success) FinalizeTest();
+            else { TestNow.Text = "⚠ Тест не завершён"; TestHint.Text = _lastError ?? "Возможно, не хватило прав или произошла ошибка"; UpdatePowerArea(); RefreshStatus(); }
         });
 
         InitTray();
         PathBox.Text = _cfg.ZapretPath ?? @"C:\zapret";
-        
-        var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-clock.Tick += (_, _) =>
-{
-    if (_sessionStart is DateTime st)
-    {
-        SessionNote.Visibility = Visibility.Visible;
-        SessionNote.Text = "⏱ сессия · " + (DateTime.Now - st).ToString(@"hh\:mm\:ss");
-    }
-    else SessionNote.Visibility = Visibility.Collapsed;
-};
-clock.Start();
+        _timer.Tick += (_, _) => RefreshStatus();
         if (ZapretEngine.ValidateFolder(_cfg.ZapretPath).ok) EnterApp(_cfg.ZapretPath!);
     }
 
@@ -99,13 +90,14 @@ clock.Start();
         IpsetBox.ItemsSource = new[] { "none", "loaded", "any" };
         SyncSettings();
         ReloadResults(auto: true);
+        TrayNotifyBox.IsChecked = _cfg.ShowTrayBalloon;
+        AppAutoStartBox.IsChecked = _z.AppAutoStartEnabled();
         WelcomeOverlay.Visibility = Visibility.Collapsed;
         _loading = false;
         Say($"📁 Папка zapret: {root}");
-        var ver = _z.LocalVersion();
-        Say(ver != null ? $"📦 Версия zapret: {ver}" : "📦 Версия zapret: неизвестна");
         _ = LoadVersionAsync();
-        _timer.Start(); RefreshStatus();
+        _timer.Start();
+        RefreshStatus();
     }
 
     async Task LoadVersionAsync()
@@ -122,7 +114,7 @@ clock.Start();
     {
         if (_z == null) return;
         _results = TestResults.LoadLatest(_z.Root);
-        var items = _z.Strategies().Select(n => new StrategyItem { Name = n, PingMs = _results?.PingFor(n), IsBest = n == _results?.Best }).ToList();
+        var items = _z.Strategies().Select(n => new StrategyItem { Name = n, PingMs = _results?.PingFor(n) }).ToList();
         _loading = true;
         StrategyBox.ItemsSource = items;
         StrategyItem? pick = null;
@@ -132,7 +124,6 @@ clock.Start();
             var ms = _results!.PingFor(pick.Name);
             AutoPickNote.Text = $"🤖 Выбрано автоматически по тесту от {_results.When:dd.MM HH:mm}" + (ms is double p ? $" · ~{p:0} ms" : "");
             AutoPickNote.Foreground = BGreen; AutoPickNote.Visibility = Visibility.Visible;
-            AutoPickNote.Opacity = 0.2; Anim(AutoPickNote, OpacityProperty, 1, 400);
         }
         else
         {
@@ -175,19 +166,9 @@ clock.Start();
 
     void RefreshStatus()
     {
-    if (_z == null) return;
-    bool testing = _runner.Running;
-    bool svcRun = _z.ServiceRunning(), man = _z.ManualRunning(), run = svcRun || man;
-
-    // 🕐 Таймер сессии: запоминаем момент старта, сбрасываем при остановке
-    if (run && _sessionStart == null) _sessionStart = DateTime.Now;
-    else if (!run) _sessionStart = null;
-
-    if (testing) { SetTitle("Идёт тестирование…"); StatusSub.Text = "проверка стратегий, подождите"; }
-{
-    if (run && _sessionStart == null) _sessionStart = DateTime.Now;
-    else if (!run) _sessionStart = null;
-}
+        if (_z == null) return;
+        bool testing = _runner.Running;
+        bool svcRun = _z.ServiceRunning(), man = _z.ManualRunning(), run = svcRun || man;
         if (testing) { SetTitle("Идёт тестирование…"); StatusSub.Text = "проверка стратегий, подождите"; }
         else
         {
@@ -202,6 +183,7 @@ clock.Start();
         }
         UpdatePowerArea();
         FullKillBtn.Visibility = (!testing && _z.WinDivertRunning()) ? Visibility.Visible : Visibility.Collapsed;
+        _loading = true; ServiceAutoStartBox.IsChecked = _z.ServiceInstalled(); _loading = false;
     }
 
     void UpdatePowerArea()
@@ -235,19 +217,24 @@ clock.Start();
 
     void FullKill_Click(object s, RoutedEventArgs e) => Guard(() => { _z!.FullShutdown(); RestartBanner.Visibility = Visibility.Collapsed; });
 
-    void SettingsToggle_Changed(object s, RoutedEventArgs e) =>
-        SettingsBody.Visibility = SettingsToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    void ServiceAutoStart_Click(object s, RoutedEventArgs e)
+    {
+        if (_loading || _z == null) return;
+        Guard(() =>
+        {
+            if (ServiceAutoStartBox.IsChecked == true) { _z.InstallService(Strategy); Say("🛠 Служба установлена — стратегия будет стартовать при загрузке ПК"); }
+            else { _z.RemoveServices(); Say("🧹 Служба удалена (Remove Services)"); }
+        });
+    }
 
     void Strategy_Changed(object s, SelectionChangedEventArgs e)
     {
         if (_loading || _z == null) return;
-        var best = _results?.Best;
-        var name = (StrategyBox.SelectedItem as StrategyItem)?.Name;
-        if (best != null && name != null && best == name) { AutoPickNote.Text = "🤖 лучшая по тесту"; AutoPickNote.Foreground = BGreen; }
-        else { AutoPickNote.Text = "выбрано вручную"; AutoPickNote.Foreground = (Brush)FindResource("TextDim"); }
+        var best = _results?.Best; var name = (StrategyBox.SelectedItem as StrategyItem)?.Name;
+        if (best != null && name == best) { AutoPickNote.Text = "🤖 лучшая по тесту"; AutoPickNote.Foreground = BGreen; }
+        else { AutoPickNote.Text = "выбрано вручную"; AutoPickNote.Foreground = BDim; }
         AutoPickNote.Visibility = Visibility.Visible;
-        UpdateAvailability(); // 🔄 доступность обновляется при смене стратегии
-        ShowRestartHint();
+        UpdateAvailability(); ShowRestartHint();
     }
     void Game_Changed(object s, SelectionChangedEventArgs e) { if (!_loading && _z != null) Guard(() => { _z.SetGameFilter((string)GameBox.SelectedItem); ShowRestartHint(); }); }
     void Ws_Changed(object s, SelectionChangedEventArgs e) { if (!_loading && _z != null) Guard(() => { _z.SetYoutubeWs((string)WsBox.SelectedItem); ShowRestartHint(); }); }
@@ -296,7 +283,7 @@ clock.Start();
 
     void SetTestUi(bool running)
     {
-        TestRunBtn.IsEnabled = !running; FullKillBtn.IsEnabled = !running;
+        TestRunBtn.IsEnabled = !running; ServiceAutoStartBox.IsEnabled = !running; FullKillBtn.IsEnabled = !running;
         StrategyBox.IsEnabled = !running; GameBox.IsEnabled = !running; WsBox.IsEnabled = !running; IpsetBox.IsEnabled = !running;
     }
     void StopSpin()
@@ -310,7 +297,6 @@ clock.Start();
         if (!_answeredType && line.Contains("Select test type")) { _answeredType = true; _runner.Send(_pattern == "dpi" ? "2" : "1"); }
         else if (!_answeredMode && line.Contains("Select test run mode")) { _answeredMode = true; _runner.Send("1"); }
         if (line.Contains("[ERROR]")) _lastError = line.Trim();
-
         var m = Regex.Match(line, @"\[(\d+)/(\d+)\]\s*(.+)");
         if (m.Success)
         {
@@ -327,20 +313,15 @@ clock.Start();
     {
         if (_testFinalized) return;
         _testFinalized = true;
-        _runner.Stop();
-        _z?.RestoreTestIpset();
+        _runner.Stop(); _z?.RestoreTestIpset();
         StopSpin(); SetTestUi(false);
         ReloadResults(auto: true, hint: true);
         Say(_results?.Best is string b ? $"✅ Тест завершён · лучшая стратегия: {b}" : "✅ Тест завершён");
-        CloseTestPanel();
-        ApplyBestAndStart();
+        CloseTestPanel(); ApplyBestAndStart();
     }
 
-    void TestStop_Click(object s, RoutedEventArgs e)
-    {
-        if (_runner.Running) { _runner.Stop(); Say("⚠ Тест прерван"); CloseTestPanel(); }
-    }
-
+    void TestStop_Click(object s, RoutedEventArgs e) { if (_runner.Running) { _runner.Stop(); Say("⚠ Тест прерван"); } }
+    void TestClose_Click(object s, RoutedEventArgs e) => CloseTestPanel();
     void CloseTestPanel()
     {
         _runner.Stop(); StopSpin();
@@ -355,7 +336,7 @@ clock.Start();
         var best = _results?.Best;
         var name = best != null && StrategyBox.Items.Cast<StrategyItem>().Any(i => i.Name == best) ? best : (StrategyBox.SelectedItem as StrategyItem)?.Name;
         if (name == null) return;
-        try { _z.Start(name); Say($"🚀 Запущена лучшая стратегия: {name}"); }
+        try { _z.InstallService(name); Say($"🚀 Автозапуск: {name} установлена и запущена"); }
         catch (Exception ex) { Say("⚠ Автозапуск не удался: " + ex.Message); }
         RefreshStatus();
     }
@@ -373,68 +354,97 @@ clock.Start();
         MainRow.MinHeight = min; MainRow.MaxHeight = max; TestRow.MinHeight = min; TestRow.MaxHeight = max;
     }
 
-void UpdateAvailability()
-{
-    AvailabilityPanel.Children.Clear();
-    var name = (StrategyBox.SelectedItem as StrategyItem)?.Name;
-    var targets = name != null ? _results?.TargetsFor(name) : null;
-    if (targets == null || targets.Count == 0)
+    // 🌳 Дерево доступности серверов из test results
+    static string GroupOf(string n) => n.Contains("DNS") ? "DNS" : n.StartsWith("Discord") ? "Discord" : n.StartsWith("YouTube") ? "YouTube" : n.StartsWith("Google") ? "Google" : n.StartsWith("Cloudflare") ? "Cloudflare" : "Прочее";
+    static int Rank(TargetResult t)
     {
-        AvailabilityPanel.Children.Add(new TextBlock { Text = "нет данных — запустите тест", FontSize = 11, Foreground = (Brush)FindResource("TextDim") });
-        return;
+        int r = 0; bool has = false;
+        foreach (var s in new[] { t.Http, t.Tls12, t.Tls13 }) { if (s.Length == 0) continue; has = true; r = Math.Max(r, s == "OK" ? 0 : s == "UNSUP" ? 1 : 2); }
+        if (!has) r = t.PingMs.HasValue ? 0 : 2;
+        return r;
     }
-    var groups = new Dictionary<string, Group>();
-    foreach (var t in targets)
-    {
-        string g = t.Name.Contains("DNS") ? "DNS"
-            : t.Name.StartsWith("Discord") ? "Discord"
-            : t.Name.StartsWith("YouTube") ? "YouTube"
-            : t.Name.StartsWith("Google") ? "Google"
-            : t.Name.StartsWith("Cloudflare") ? "Cloudflare" : "Прочее";
-        if (!groups.TryGetValue(g, out var gr)) { gr = new Group(); groups[g] = gr; }
-        gr.Worst = Math.Max(gr.Worst, TargetRank(t));
-        if (t.PingMs is double p) { gr.Sum += p; gr.N++; }
-        gr.Targets.Add(t);
-    }
-    foreach (var (g, v) in groups)
-    {
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
-        header.Children.Add(Dot(v.Worst, 9));
-        header.Children.Add(new TextBlock { Text = g, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("TextMain"), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-        header.Children.Add(new TextBlock { Text = v.N > 0 ? $"{v.Sum / v.N:0} ms" : "—", FontSize = 11, Foreground = (Brush)FindResource("TextDim"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-        AvailabilityPanel.Children.Add(header);
+    static Brush WorstBrush(int w) => w == 0 ? BGreen : w == 1 ? BYellow : BRed;
+    static Brush StatusBrush(string s) => s == "OK" ? BGreen : s == "UNSUP" ? BYellow : BRed;
 
-        foreach (var t in v.Targets)
+    void UpdateAvailability()
+    {
+        AvailabilityTree.Items.Clear();
+        var name = (StrategyBox.SelectedItem as StrategyItem)?.Name;
+        var targets = name != null ? _results?.TargetsFor(name) : null;
+        if (targets == null || targets.Count == 0)
         {
-            int rank = TargetRank(t);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 0, 3) };
-            row.Children.Add(new TextBlock { Text = "└", FontSize = 10, Foreground = (Brush)FindResource("TextDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) });
-            row.Children.Add(Dot(rank, 6));
-            row.Children.Add(new TextBlock { Text = PrettyName(t.Name), FontSize = 11, Foreground = (Brush)FindResource("TextDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 0) });
-            row.Children.Add(new TextBlock { Text = t.PingMs is double pp ? $"{pp:0} ms" : "timeout", FontSize = 11, Foreground = rank == 0 ? BGreen : rank == 1 ? BYellow : BRed, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
-            AvailabilityPanel.Children.Add(row);
+            AvailabilityTree.Items.Add(new TreeViewItem { Header = new TextBlock { Text = "нет данных — запустите тест", FontSize = 11, Foreground = BDim } });
+            return;
         }
-        AvailabilityPanel.Children.Add(new Border { Height = 8 });
+        var groups = new Dictionary<string, List<TargetResult>>();
+        foreach (var t in targets)
+        {
+            var g = GroupOf(t.Name);
+            if (!groups.TryGetValue(g, out var l)) { l = new List<TargetResult>(); groups[g] = l; }
+            l.Add(t);
+        }
+        foreach (var (g, list) in groups)
+        {
+            int worst = 0; double sum = 0; int n = 0;
+            foreach (var t in list) { worst = Math.Max(worst, Rank(t)); if (t.PingMs is double p) { sum += p; n++; } }
+            var head = new StackPanel { Orientation = Orientation.Horizontal };
+            head.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = WorstBrush(worst), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            head.Children.Add(new TextBlock { Text = g, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = BMain, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = n > 0 ? $"· {sum / n:0} ms" : "· —", FontSize = 11, Foreground = BDim, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            var node = new TreeViewItem { Header = head, IsExpanded = true };
+            foreach (var t in list) node.Items.Add(new TreeViewItem { Header = LeafHeader(t) });
+            AvailabilityTree.Items.Add(node);
+        }
     }
-}
 
-static int TargetRank(TargetResult t)
-{
-    int rank = 0; bool has = false;
-    foreach (var st in new[] { t.Http, t.Tls12, t.Tls13 })
+    static WrapPanel LeafHeader(TargetResult t)
     {
-        if (st.Length == 0) continue;
-        has = true;
-        rank = Math.Max(rank, st == "OK" ? 0 : st == "UNSUP" ? 1 : 2);
+        var wp = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        wp.Children.Add(new TextBlock { Text = t.Name, FontSize = 11, Foreground = BMain, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+        bool has = t.Http.Length > 0 || t.Tls12.Length > 0 || t.Tls13.Length > 0;
+        if (has)
+        {
+            foreach (var (lab, st) in new[] { ("HTTP", t.Http), ("TLS1.2", t.Tls12), ("TLS1.3", t.Tls13) })
+                if (st.Length > 0)
+                    wp.Children.Add(new TextBlock { Text = $"{lab}:{st}", FontSize = 10, Foreground = StatusBrush(st), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+        }
+        else wp.Children.Add(new TextBlock { Text = "ping", FontSize = 10, Foreground = BDim, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+        wp.Children.Add(new TextBlock { Text = t.PingMs is double p ? $"{p:0} ms" : "timeout", FontSize = 10, Foreground = t.PingMs.HasValue ? BGreen : BRed, VerticalAlignment = VerticalAlignment.Center });
+        return wp;
     }
-    if (!has) rank = t.PingMs.HasValue ? 0 : 2;
-    return rank;
-}
-static string PrettyName(string n) =>
-    Regex.Replace(n.Replace("YouTube", "Youtube").Replace("CDN", "Cdn").Replace("DNS", "Dns"), @"(?<=[a-z])(?=[A-Z])", " ");
-System.Windows.Shapes.Ellipse Dot(int rank, double size = 8) =>
-    new() { Width = size, Height = size, Fill = rank == 0 ? BGreen : rank == 1 ? BYellow : BRed, VerticalAlignment = VerticalAlignment.Center };
 
+    // ⚙️ Системные настройки
+    void TrayNotify_Click(object s, RoutedEventArgs e) { _cfg.ShowTrayBalloon = TrayNotifyBox.IsChecked == true; _cfg.Save(); }
+    void AppAutoStart_Click(object s, RoutedEventArgs e)
+    {
+        if (_z == null) return;
+        Guard(() => { _z.SetAppAutoStart(AppAutoStartBox.IsChecked == true); _cfg.AppAutoStart = AppAutoStartBox.IsChecked == true; _cfg.Save(); Say(AppAutoStartBox.IsChecked == true ? "🚀 Приложение добавлено в автозапуск Windows" : "🧹 Автозапуск приложения удалён"); });
+    }
+    void ChangePath_Click(object s, RoutedEventArgs e)
+    {
+        var dlg = new WinForms.FolderBrowserDialog { Description = "Новая папка zapret" };
+        if (dlg.ShowDialog() != WinForms.DialogResult.OK) return;
+        var (ok, err) = ZapretEngine.ValidateFolder(dlg.SelectedPath);
+        if (!ok) { MessageBox.Show(err, "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        EnterApp(dlg.SelectedPath);
+    }
+
+    // 📚 База знаний
+    void Knowledge_Click(object s, RoutedEventArgs e)
+    {
+        KbPanel.Children.Clear();
+        foreach (var (title, body) in Kb)
+        {
+            var b = new Button { Style = (Style)FindResource("Ghost"), Content = title, Tag = body, Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Stretch };
+            b.Click += (_, _) => KbText.Text = body;
+            KbPanel.Children.Add(b);
+        }
+        KbText.Text = Kb[0].body;
+        KnowledgeOverlay.Visibility = Visibility.Visible;
+    }
+    void KnowledgeClose_Click(object s, RoutedEventArgs e) => KnowledgeOverlay.Visibility = Visibility.Collapsed;
+
+    // 📂 Списки
     void Lists_Click(object s, RoutedEventArgs e)
     {
         if (_z == null) return;
@@ -462,6 +472,7 @@ System.Windows.Shapes.Ellipse Dot(int rank, double size = 8) =>
     }
     void ListsClose_Click(object s, RoutedEventArgs e) => ListsOverlay.Visibility = Visibility.Collapsed;
 
+    // 👋 Оверлей
     void ReleasesLink_Click(object s, RoutedEventArgs e) => Process.Start(new ProcessStartInfo(GitHub.ReleasesPage) { UseShellExecute = true });
     async void Download_Click(object s, RoutedEventArgs e)
     {
@@ -498,6 +509,7 @@ System.Windows.Shapes.Ellipse Dot(int rank, double size = 8) =>
     void PathBox_KeyDown(object s, KeyEventArgs e) { if (e.Key == Key.Enter) Continue_Click(s, e); }
     void OverlayExit_Click(object s, RoutedEventArgs e) { _exit = true; Close(); }
 
+    // ⬆ Обновление
     void Update_Click(object s, RoutedEventArgs e)
     {
         if (_updateRel == null) return;
@@ -507,7 +519,6 @@ System.Windows.Shapes.Ellipse Dot(int rank, double size = 8) =>
     void UpdateKeep_Click(object s, RoutedEventArgs e) => _ = DoUpdate(false);
     void UpdateDelete_Click(object s, RoutedEventArgs e) => _ = DoUpdate(true);
     void UpdateCancel_Click(object s, RoutedEventArgs e) { if (!_updating) UpdateOverlay.Visibility = Visibility.Collapsed; }
-
     async Task DoUpdate(bool deleteOld)
     {
         if (_z == null || _updateRel == null || _updating) return;
@@ -539,7 +550,7 @@ System.Windows.Shapes.Ellipse Dot(int rank, double size = 8) =>
     void HideToTray()
     {
         Hide(); ShowInTaskbar = false;
-        if (!_balloonShown) { _balloonShown = true; _tray?.ShowBalloonTip(2500, "Zapret GUI", "Приложение в трее — обход продолжает работать", WinForms.ToolTipIcon.Info); }
+        if (_cfg.ShowTrayBalloon && !_balloonShown) { _balloonShown = true; _tray?.ShowBalloonTip(2500, "Zapret GUI", "Приложение в трее — обход продолжает работать", WinForms.ToolTipIcon.Info); }
     }
     void ShowFromTray() { Show(); ShowInTaskbar = true; WindowState = WindowState.Normal; Activate(); }
 

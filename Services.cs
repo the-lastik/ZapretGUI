@@ -9,6 +9,8 @@ namespace ZapretGUI;
 public sealed class AppConfig
 {
     public string? ZapretPath { get; set; }
+    public bool ShowTrayBalloon { get; set; } = true;
+    public bool AppAutoStart { get; set; }
     static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ZapretGUI");
     static string FilePath => Path.Combine(Dir, "config.json");
     public static AppConfig Load()
@@ -29,7 +31,6 @@ public sealed class TestRunner
     public event Action<string>? Output;
     public event Action? Exited;
     public bool Running => _p is { HasExited: false };
-
     static readonly Regex Ansi = new(@"\x1B\[[0-9;?]*[A-Za-z]|\x1B\][^\x07]*(\x07|\x1B\\)", RegexOptions.Compiled);
 
     public void Start(string root)
@@ -49,11 +50,7 @@ public sealed class TestRunner
         _p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         _p.OutputDataReceived += (_, e) => { if (e.Data != null) Output?.Invoke(Ansi.Replace(e.Data, "")); };
         _p.ErrorDataReceived += (_, e) => { if (e.Data != null) Output?.Invoke("[stderr] " + Ansi.Replace(e.Data, "")); };
-        _p.Exited += (_, _) =>
-        {
-            try { _p.WaitForExit(); } catch { } // гарантируем, что весь вывод обработан до сигнала завершения
-            Exited?.Invoke();
-        };
+        _p.Exited += (_, _) => { try { _p.WaitForExit(); } catch { } Exited?.Invoke(); };
         _p.Start();
         _p.BeginOutputReadLine(); _p.BeginErrorReadLine();
     }
