@@ -1,0 +1,26 @@
+# ===== .NET =====
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+publish/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# ===== IDE =====
+.vs/
+.idea/
+*.rsuser
+*.DotSettings.user
+
+# ===== Проект =====
+crash.log
+*.exe
+!ZapretGUI.csproj
+ZapretGUI.csproj.user
